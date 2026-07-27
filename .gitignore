@@ -1,0 +1,12 @@
+# Build artifacts
+*.so
+*.h
+*.dylib
+*.dll
+dist/
+bin/
+
+# Go
+/vendor/
+go.work
+go.work.sum
