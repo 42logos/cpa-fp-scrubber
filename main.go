@@ -36,6 +36,13 @@ import (
 
 // Headers to strip unconditionally (browser/Cursor fingerprint leaks)
 var defaultStripHeaders = []string{
+	// Critical: CPA replaces its full Claude Code beta list wholesale with the
+	// client-supplied Anthropic-Beta value. Cursor sends a list that omits
+	// "claude-code-20250219" (the Claude Code identity beta) and adds
+	// "context-1m-2025-08-07" (an API tier-4 only capability that an OAuth Max
+	// subscription does not have). Both contradict a claude-cli User-Agent.
+	// Clearing it makes CPA fall back to its correct official beta list.
+	"Anthropic-Beta",
 	"Sec-Fetch-Mode",
 	"Sec-Fetch-Dest",
 	"Sec-Fetch-Site",
@@ -167,6 +174,7 @@ func configure(raw []byte) error {
 	overrideMap = map[string]string{}
 	for k, v := range defaultOverrideHeaders { overrideMap[k] = v }
 	for k, v := range cfg.Overrides { overrideMap[k] = v }
+	dbg(">>> claude-fp-scrubber configured: enabled=%v only_claude=%v strip=%v", enabled, onlyClaude, stripList)
 	return nil
 }
 
@@ -190,6 +198,8 @@ func pluginRegistration() registration {
 func interceptAfterAuth(raw []byte) ([]byte, error) {
 	var req pluginapi.RequestInterceptRequest
 	if err := json.Unmarshal(raw, &req); err != nil { return nil, err }
+	dbg("---- InterceptAfterAuth called: ToFormat=%q Model=%q Stream=%v", req.ToFormat, req.Model, req.Stream)
+	dumpHeaders("IN ", req.Headers)
 	cfgMu.RLock()
 	on := enabled
 	oc := onlyClaude
@@ -203,6 +213,9 @@ func interceptAfterAuth(raw []byte) ([]byte, error) {
 	}
 	h := make(http.Header)
 	for k, v := range om { h.Set(k, v) }
+	dbg("CLEAR %v", sl)
+	dumpHeaders("SET ", h)
+	dbg("---- end ----")
 	return okEnvelope(pluginapi.RequestInterceptResponse{
 		ClearHeaders: sl,
 		Headers:      h,
